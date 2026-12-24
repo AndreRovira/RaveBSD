@@ -12,7 +12,7 @@ Plain ES modules loaded straight by the browser. The page modules (`search.js`, 
 | `shelf.js` | The Shelf page: downloads in progress, what is on the server, saving to this device, delete and forget, and the Stats tab (`/shelf/stats`). | `load`, `drawJobs`, `drawItems`, `jobCard`, `itemRow`, `renderStats` and the `*Card` stat cards |
 | `settings.js` | Two pages from one module: `/settings` (this browser and your own account) and `/admin` (the admin panel: libraries, access and accounts, API keys, folders and naming, qBittorrent, VPN, storage, backups, system). Switches save as they change; forms have their own Save button. | `SECTIONS`, `SRC_INFO` (library descriptions), `section(id)` and one function per section, `patch(name, value)`, `onClick`, `attention()` (what the badge counts) |
 | `setup.js` | First run: who it is for (mode and admin account), folders, qBittorrent, summary. Nothing is saved until "Let's go". | `stepHtml`, `onClick`, `partial()` |
-| `verify.js` | The Verify view: the server's own browser shown as pictures so a person can pass a site's human check (WeLib, Z-Library, Mobilism) from any device. Clicks and keys are sent back. RaveBSD never solves checks itself. | `openVerify(onDone, site)` |
+| `verify.js` | The Verify view: the server's own browser shown as pictures so a person can pass a site's human check (WeLib, Z-Library) from any device. Clicks and keys are sent back. RaveBSD never solves checks itself. | `openVerify(onDone, site)` |
 
 `/js/rename.js` is served from `src/rename.js` (naming previews use the server's own code).
 

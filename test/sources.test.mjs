@@ -228,15 +228,6 @@ console.log('All sources tests passed.');
     console.log('cached results stay downloadable: ok');
 }
 
-// Mobilism's Cloudflare page counts as a check waiting for a person, the forum itself as passed.
-{
-    const { mobilismPageState } = await import('../src/sources.js');
-    assert.equal(mobilismPageState('<html><head><title>Just a moment...</title></head><script src="/cdn-cgi/challenge-platform/x"></script>'), 'captcha');
-    assert.equal(mobilismPageState('<html><title>Mobilism Forums</title><a href="./ucp.php?mode=login">'), 'solved');
-    assert.equal(mobilismPageState(''), 'loading');
-    console.log('Mobilism check state: ok');
-}
-
 // WeLib's result card, as it was on 2026-12-24: cover link, title link with an <h2>, author after the
 // user-edit icon, a rating span with nested stars, and a row of "epub · PDF", "· English", "· 1976", "· 2.3 MB".
 {

@@ -55,7 +55,7 @@ Click any screenshot to see it full size.
 | LibreTexts | |
 | Memory of the World | |
 | RoyalLib | Russian-language library. Refuses connections from some countries |
-| Mobilism | Needs a free account. May ask for a one-time human check, like WeLib |
+| Mobilism | Needs a free account. Its Cloudflare check currently refuses RaveBSD, so search it with the Mobilism link under Try these too |
 
 **Audiobooks**
 
@@ -66,7 +66,7 @@ Click any screenshot to see it full size.
 | AudiobooksBee | Links to the file host |
 | Internet Archive | Whole books, every track in one download, with running time |
 | LibGen | Only the audio files it happens to hold |
-| Mobilism | Needs a free account. May ask for a one-time human check, like WeLib |
+| Mobilism | Needs a free account. Its Cloudflare check currently refuses RaveBSD, so search it with the Mobilism link under Try these too |
 
 The results page also has link pills for many more sites that can only be opened in your browser. Add, remove or reset them in the admin panel under Libraries.
 
@@ -165,7 +165,7 @@ Everything RaveBSD saves is in the `data/` folder next to `compose.yaml`, and yo
 | `settings.json` | Your settings, source logins and accounts (passwords are stored hashed) |
 | `shelf.json` | The list of books on your shelf |
 | `stats.json` | Download counts per day |
-| `browser-profile/` | The background browser's saved state, including a passed WeLib or Mobilism check |
+| `browser-profile/` | The background browser's saved state, including a passed WeLib check |
 
 - Nothing is sent anywhere except to the sources you search and the sites your downloads come from. The only other requests are to [SLUM](https://open-slum.org) every 30 minutes for mirror status (switch it off under Libraries), to a public torrent cache (itorrents.org) when you press Torrent file on an audiobook, to GitHub when you press Check now (for updates) and to Project Gutenberg when you press Check connection, both in the admin panel under System. Outside Docker, the background browser is also downloaded once from Playwright when you install. None of them carry your searches.
 - Searches themselves are never saved, and they are not written to the logs. Recent results stay in memory for 10 minutes to speed up repeat searches and are gone after a restart.

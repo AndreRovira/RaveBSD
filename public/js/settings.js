@@ -117,7 +117,7 @@ function libraries() {
     const annasState = off.has('annas') ? 'Switched off' : a.needsVerify ? 'Needs a human' : 'Answering';
     const cardSwitch = (src, label) => `<button type="button" class="switch" role="switch" aria-checked="${!off.has(src) && !(src === 'mobilism' && !m.login)}" aria-label="${label} on or off" data-src="${src}"></button>`;
     const zState = off.has('zlibrary') ? 'Switched off' : z.needsVerify ? 'Needs a human' : z.login ? (z.error ? 'Login failed' : 'Signed in') : 'Working as a guest';
-    const mState = off.has('mobilism') ? 'Switched off' : !m.login ? 'Off, needs a free account' : m.needsVerify ? 'Needs a human' : m.error ? 'Login failed' : 'Signed in';
+    const mState = off.has('mobilism') ? 'Switched off' : !m.login ? 'Off, needs a free account' : m.error ? 'Login failed' : 'Signed in';
     return `<section class="sset" id="libraries" style="gap:10px">
         <h2 class="h-sec">Libraries</h2>
         <p class="lede" style="max-width:640px">Where RaveBSD asks when you search. These are third-party sites, so use them at your own risk. Your logins stay on this machine and are only ever sent to their own site.</p></section>
@@ -141,8 +141,7 @@ function libraries() {
             <div class="ph"><span class="label" style="color:#3B2A80">${mState}</span>${cardSwitch('mobilism', 'Mobilism')}</div>
             <b class="name">Mobilism</b>
             <span class="desc" style="color:#2E2166">Only members can search it. Add a free account and it joins in.</span>
-            ${m.error && !m.needsVerify ? `<span class="err" style="color:#8A2A12">${esc(m.error)}</span>` : ''}
-            ${m.needsVerify ? `<span class="desc" style="color:#2E2166">Its bot check wants proof you're a person. Pass it once in the server's browser and it's remembered.</span><button type="button" class="btn dark" data-act="verify" data-site="mobilism" style="color:#B7A4FF"${a.browser === false ? ' disabled' : ''}>Open verification view</button>` : ''}
+            ${m.error ? `<span class="err" style="color:#8A2A12">${esc(m.error)}</span>` : ''}
             <label class="field">Username<input class="input priv" name="username" value="${esc(m.username || '')}" autocomplete="off"></label>
             <label class="field">Password<input class="input" type="password" name="password" placeholder="${m.login ? 'Saved. Type to replace it.' : ''}" autocomplete="off"></label>
             <div class="btnrow"><button type="submit" class="btn dark" style="color:#B7A4FF;flex:1">Save and test</button>${m.login ? '<button type="button" class="btn outline-ink" data-act="forget-mobilism">Forget</button>' : ''}</div></form>
@@ -412,7 +411,7 @@ function system() {
     const upLine = !up ? '' : up.error ? `<span class="desc" style="color:#FF8A65">${esc(up.error)}</span>` : up.newer ? `<span class="desc" style="color:#FFD54A">Version ${esc(up.latest)} is out. Update with ./update.sh or docker compose pull.</span>` : `<span class="desc" style="color:#5EEAB4">Up to date · checked just now</span>`;
     const conn = ui.conn ? (ui.conn.online ? `<span class="desc" style="display:flex;align-items:center;gap:8px;color:#5EEAB4"><span style="width:8px;height:8px;border-radius:50%;background:#5EEAB4;box-shadow:0 0 10px #5EEAB4"></span>Online · reachable at <span class="mono" style="font-size:14px">${esc(location.host)}</span> · internet reachable (${ui.conn.ms} ms)</span>` : '<span class="desc" style="color:#FF8A65">The server cannot reach the internet.</span>') : `<span class="desc">Reachable at <span class="mono" style="font-size:14px">${esc(location.host)}</span>. Check whether the server can reach the internet.</span>`;
     const sbx = ui.browserSandboxed === false ? " It runs without Chromium's sandbox: this host blocks what the sandbox needs. In Docker, start it with the seccomp-chromium.json profile, as compose.yaml does." : ui.browserSandboxed ? ' Sandboxed.' : '';
-    const br = ui.browser == null ? 'For WeLib, Mobilism and Z-Library searches without an account.' : ui.browser ? 'For WeLib, Mobilism and Z-Library searches without an account. Ready.' + sbx : 'Not installed. WeLib and Mobilism checks and Z-Library guest searches need it (the standard Docker image includes it).';
+    const br = ui.browser == null ? 'For WeLib and for Z-Library searches without an account.' : ui.browser ? 'For WeLib and for Z-Library searches without an account. Ready.' + sbx : 'Not installed. WeLib checks and Z-Library guest searches need it (the standard Docker image includes it).';
     return head('system', 'System') + `<div class="card rows">
         ${row('Show badges on the nav bar', 'The count on Shelf and the dot on Settings. Switch them off to keep the bar quiet. The details stay inside each page.', swk('system.badges', s.system.badges, 'Show badges on the nav bar'))}
         ${row(`RaveBSD <span class="mono" style="font-size:16px;font-weight:500">${esc(st.version || '')}</span>`, '', `<button type="button" class="btn outline" data-act="update">Check now</button>`, upLine)}

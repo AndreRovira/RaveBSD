@@ -16,6 +16,7 @@ const enc = encodeURIComponent;
 export const DEFAULT_LINKS = {
     ebooks: [
         ['Z-Library', 'https://z-lib.gd/s/{q}'],
+        ['Mobilism', 'https://forum.mobilism.org/search.php?keywords={q}&sr=topics&sf=titleonly'],
         ['Ocean of PDF', 'https://oceanofpdf.com/?s={q}'],
         ['Liber3', 'https://liber3.eth.limo/#/search?q={q}'],
         ['Standard Ebooks', 'https://standardebooks.org/ebooks?query={q}'],
@@ -41,6 +42,7 @@ export const DEFAULT_LINKS = {
         ['Wattpad', 'https://www.wattpad.com/search/{q}'],
     ],
     audiobooks: [
+        ['Mobilism', 'https://forum.mobilism.org/search.php?keywords={q}&sr=topics&sf=titleonly&fid%5B%5D=124'],
         ['AudioAZ', 'https://audioaz.com/en/search?q={q}'],
         ['Tokybook', 'https://tokybook.com/?s={q}'],
         ['GoldenAudiobook', 'https://goldenaudiobook.net/?s={q}'],

@@ -1506,48 +1506,13 @@ const MOBILISM_FORUMS = {
     ebooks: [1285, 122, 1345, 1328, 545, 1346, 892, 126, 1292, 1340, 1293, 1294, 121, 1295],
 };
 const MOBILISM_SESSION_MS = 3600 * 1000;
-let mobilismSession = null; // { cookie, at }, or { browser: true, at } when it lives in the browser profile
+let mobilismSession = null; // { cookie, at }
 let mobilismError = '';
-// Mobilism sits behind Cloudflare's "Just a moment" check (isCfCheck, see WeLib), which refuses plain requests
-// from a server. Then login and search run from inside the background browser, carrying a check a person passed
-// once in the Verify view (Settings). Like WeLib and Z-Library, RaveBSD never solves the check itself.
-let mobilismWall = false;
-export const mobilismStatus = () => ({ error: mobilismError, needsVerify: mobilismWall });
-export const mobilismVerifyUrl = () => MOBILISM_BASE + '/';
-export const mobilismPageState = html => isCfCheck(html) ? 'captcha' : /phpbb|mobilism/i.test(html) ? 'solved' : 'loading';
-export async function mobilismRecheck() {
-    const html = await browserGet(mobilismVerifyUrl(), { timeoutMs: 15000, isReady: t => !isCfCheck(t) && /phpbb|mobilism/i.test(t) });
-    const solved = !!html;
-    mobilismWall = !solved;
-    if (solved) { mobilismSession = null; mobilismError = ''; }
-    return solved;
-}
-// A request from inside the background browser. Its cookies (Cloudflare's and the forum login) stay in the profile.
-async function mobilismBrowser(path, init = {}) {
-    const b = await browserFetch(MOBILISM_BASE, path, { ...init, credentials: 'include' }, isCfCheck);
-    if (b && !isCfCheck(b.text)) { mobilismWall = false; return b; }
-    mobilismWall = await browserAvailable();
-    mobilismError = mobilismWall ? 'Mobilism wants proof you are a person' : 'Mobilism is behind a bot check, and the background browser is not installed';
-    return null;
-}
-async function mobilismLoginBrowser(c) {
-    const page = await mobilismBrowser('/ucp.php?mode=login');
-    if (!page) return null;
-    const ok = t => /mode=logout/.test(t); // phpBB shows the Logout link only to a signed-in member
-    if (!ok(page.text)) {
-        const sid = (page.text.match(/name="sid" value="([a-f0-9]+)"/) || [])[1];
-        if (!sid) { mobilismError = 'Login page not recognised'; return null; }
-        const res = await mobilismBrowser(`/ucp.php?mode=login&sid=${sid}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ username: c.username, password: c.password, login: 'Login', redirect: 'index.php', sid, autologin: 'on' }).toString() });
-        if (!res) return null;
-        if (!ok(res.text)) {
-            mobilismError = strip((res.text.match(/class="error"[^>]*>([\s\S]*?)<\/(?:div|p)>/) || [])[1] || 'Login failed').slice(0, 140);
-            return null;
-        }
-    }
-    mobilismError = '';
-    return (mobilismSession = { browser: true, at: Date.now() });
-}
+// Mobilism sits behind Cloudflare's "Just a moment" check (isCfCheck, see WeLib), which refuses this server. Its
+// checkbox ignores taps passed through the Verify view (the browser there is driven by a program), so there is
+// no way in until Mobilism drops the check. Searching it is then left to the "Try these too" link.
+const MOBILISM_WALLED = "Mobilism's bot check refuses this server. Search it with the Mobilism link under Try these too";
+export const mobilismStatus = () => ({ error: mobilismError });
 const mobilismConfigured = () => !!(creds.mobilism && creds.mobilism.username && creds.mobilism.password);
 
 // Folds a response's Set-Cookie headers into a cookie string.
@@ -1567,7 +1532,7 @@ async function mobilismLogin() {
         let cookie = mergeCookies('', page);
         const html = await page.text();
         const sid = (html.match(/name="sid" value="([a-f0-9]+)"/) || [])[1];
-        if (isCfCheck(html)) return mobilismLoginBrowser(c);
+        if (isCfCheck(html)) { mobilismError = MOBILISM_WALLED; return null; }
         if (!sid) { mobilismError = 'Login page not recognised'; return null; }
         const res = await get(`${MOBILISM_BASE}/ucp.php?mode=login&sid=${sid}`, 15000,
             { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie },
@@ -1615,10 +1580,9 @@ async function searchMobilism(query, mode) {
     const run = async s => {
         const qs = new URLSearchParams({ keywords: query, terms: 'all', sr: 'topics', sf: 'titleonly' });
         forums.forEach(f => qs.append('fid[]', String(f)));
-        if (s.browser) { const b = await mobilismBrowser(`/search.php?${qs}`); if (!b) throw new Error('walled'); return b.text; }
         const res = await get(`${MOBILISM_BASE}/search.php?${qs}`, 20000, { Cookie: s.cookie });
         const text = await res.text();
-        if (isCfCheck(text)) { mobilismSession = null; throw new Error('walled'); } // the check came on mid-session
+        if (isCfCheck(text)) { mobilismSession = null; mobilismError = MOBILISM_WALLED; throw new Error('walled'); } // the check came on mid-session
         return text;
     };
     try {

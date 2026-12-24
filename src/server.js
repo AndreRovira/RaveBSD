@@ -7,7 +7,7 @@
 //   /api/stats, /api/backup, /api/restore, /api/keys, /api/password, /api/creds, /api/qbit/*, /api/vpn/*
 //   /events                     server-sent events: jobs, shelf changes, notices
 //   /search/*, /resolve, /torrent, /dl/*, /api/v1/search   search (sources.js)
-//   /browser/*                  the Verify view for WeLib, Z-Library and Mobilism
+//   /browser/*                  the Verify view for WeLib and Z-Library
 // With a password on, everything except /health, the session routes and the page files needs a session
 // cookie; /api/v1/search takes an X-API-Key instead.
 // Environment: PORT (8080), DATA_DIR (./data), BOOKS_DIR, AUDIOBOOKS_DIR, API_KEY, USER_AGENT_MODE, ZLIB_*, MOBILISM_*.
@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream';
-import core, { setUserAgentMode, setCreds, annasStatus, annasVerifyUrl, annasPageState, annasRecheck, zlibStatus, zlibVerifyUrl, zlibPageState, zlibRecheck, mobilismStatus, mobilismVerifyUrl, mobilismPageState, mobilismRecheck,
+import core, { setUserAgentMode, setCreds, annasStatus, annasVerifyUrl, annasPageState, annasRecheck, zlibStatus, zlibVerifyUrl, zlibPageState, zlibRecheck, mobilismStatus,
     setResultDecorator, setSourcesOff, setSearchGate, sourceHealth, getResult, currentUA } from './sources.js';
 import { setProfileDir, ensureBrowser, browserAvailable, restartBrowser, startVerification, verificationFrame, verificationHtml, verificationInput, stopVerification, reloadVerification, browserSandboxed } from './browser.js';
 import { DATA, settings, saveSettings, patchSettings, publicSettings, isPublic, publicForced, accessMode, statsFor, clearStats, stats, restoreStats } from './config.js';
@@ -96,14 +96,14 @@ async function libraryStatus() {
         if (state === 'ok' && h) state = h.status === 'ok' ? 'ok' : h.status === 'timeout' ? 'slow' : h.status === 'unavailable' ? 'needsHuman' : 'error';
         if (l.id === 'annas' && state !== 'off' && annas.needsVerify) state = 'needsHuman';
         if (l.id === 'zlibrary' && state !== 'off') state = zlib.needsVerify ? 'needsHuman' : zlib.error && zlibLogin ? 'error' : zlibLogin ? state : 'guest';
-        if (l.id === 'mobilism') state = !mobLogin || off.has('mobilism') ? 'off' : mob.needsVerify ? 'needsHuman' : mob.error ? 'error' : state;
+        if (l.id === 'mobilism') state = !mobLogin || off.has('mobilism') ? 'off' : mob.error ? 'error' : state;
         return { ...l, state, ms: h ? h.ms : null };
     });
     return {
         list,
         annas: { needsVerify: annas.needsVerify, browser: annas.browser, cookie: annas.configured, expired: annas.expired, mirror: (c.annas && c.annas.mirror) || '' },
         zlib: { login: zlibLogin, email: (c.zlib && c.zlib.email) || '', error: zlib.error || '', needsVerify: zlib.needsVerify },
-        mobilism: { login: mobLogin, username: (c.mobilism && c.mobilism.username) || '', error: mob.error || '', needsVerify: mob.needsVerify },
+        mobilism: { login: mobLogin, username: (c.mobilism && c.mobilism.username) || '', error: mob.error || '' },
     };
 }
 
@@ -450,8 +450,7 @@ async function api(req, res, url, me) {
 }
 
 // The one verification view can show either site's check.
-const CHECK_SITES = { annas: { url: annasVerifyUrl, state: annasPageState, recheck: annasRecheck }, zlibrary: { url: zlibVerifyUrl, state: zlibPageState, recheck: zlibRecheck },
-    mobilism: { url: mobilismVerifyUrl, state: mobilismPageState, recheck: mobilismRecheck } };
+const CHECK_SITES = { annas: { url: annasVerifyUrl, state: annasPageState, recheck: annasRecheck }, zlibrary: { url: zlibVerifyUrl, state: zlibPageState, recheck: zlibRecheck } };
 let checkSite = CHECK_SITES.annas;
 async function browserRoutes(req, res, url) {
     if (url.pathname === '/browser/verify' && req.method === 'POST') {

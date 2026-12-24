@@ -1,10 +1,10 @@
 // The verification view: the RaveBSD server's own browser, shown as pictures, so a person can pass
-// a site's human check (WeLib, Z-Library or Mobilism) from any device (clicks and keys go back to it). RaveBSD never solves it.
+// a site's human check (WeLib or Z-Library) from any device (clicks and keys go back to it). RaveBSD never solves it.
 import { $, esc, isPhone, trapTab } from './ui.js';
 
 const post = (path, body, signal) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), credentials: 'same-origin', signal });
 
-export const SITE_NAMES = { annas: 'WeLib', zlibrary: 'Z-Library', mobilism: 'Mobilism' };
+export const SITE_NAMES = { annas: 'WeLib', zlibrary: 'Z-Library' };
 export function openVerify(onDone, site = 'annas') {
     const name = SITE_NAMES[site] || SITE_NAMES.annas;
     let running = true, pending = null, full = false;

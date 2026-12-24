@@ -2,7 +2,7 @@
 FROM node:24-slim
 WORKDIR /app
 
-# The browser is used for Z-Library searches without an account and for WeLib and Mobilism. For a much
+# The browser is used for Z-Library searches without an account and for WeLib. For a much
 # smaller image without it, build with: docker compose build --build-arg WITH_BROWSER=0
 ARG WITH_BROWSER=1
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
