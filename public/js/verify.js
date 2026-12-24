@@ -15,13 +15,21 @@ export function openVerify(onDone, site = 'annas') {
     ov.className = 'verify';
     ov.innerHTML = `<div class="verify-box" role="dialog" aria-modal="true" aria-label="${name} check">
         <div class="verify-h"><b>${name} check</b><span class="btnrow" style="gap:8px"><button type="button" class="btn outline xs" id="v-reload">Reload</button><button type="button" class="btn outline xs" id="v-full" aria-pressed="false">Whole page</button><button type="button" class="btn outline xs" id="v-close">Close</button></span></div>
-        <p class="desc" style="margin:0">This is the browser running on your RaveBSD server, zoomed in on the check. Tap the box. If it asks for more, tap the text field in the picture, type the characters below and press Verify in the picture. It closes by itself once you are through, and the pass is remembered.</p>
-        <div class="v-stage"><img id="v-frame" alt="The server's browser" tabindex="0"></div>
+        <p class="desc" style="margin:0">This is the browser running on your RaveBSD server, zoomed in on the check. Tap the box. If it asks for more, tap the text field in the picture, type the characters below and press Verify in the picture. To slide a piece into place, drag it in the picture. It closes by itself once you are through, and the pass is remembered.</p>
+        <div class="v-stage"><img id="v-frame" alt="The server's browser" tabindex="0" draggable="false"></div>
         <form id="v-type" class="btnrow" style="flex-wrap:nowrap"><input class="input" id="v-text" placeholder="Type the characters here" aria-label="Text to type into the check" autocomplete="off"><button type="submit" class="btn yellow sm">Send</button></form>
         <p class="inline-msg" id="v-status" aria-live="polite">Starting the browser…</p></div>`;
     document.body.appendChild(ov);
     const frame = $('#v-frame', ov), status = $('#v-status', ov);
-    const send = ev => post('/browser/input', ev);
+    // Input goes one request at a time, so a drag's down, moves and up reach the page in order. While one is on
+    // its way, further moves are folded into the newest, so a slow connection doesn't build up a backlog.
+    let chain = Promise.resolve(), nextMove = null;
+    const send = ev => { chain = chain.then(() => post('/browser/input', ev)).catch(() => {}); };
+    const sendMove = ev => {
+        if (nextMove) return Object.assign(nextMove, ev);
+        nextMove = ev;
+        chain = chain.then(() => { const m = nextMove; nextMove = null; return post('/browser/input', m); }).catch(() => {});
+    };
     const close = solved => { running = false; clearTimeout(pending); ov.remove(); if (back) back.focus(); onDone && onDone(!!solved); };
     const finish = async () => {
         running = false;
@@ -52,10 +60,20 @@ export function openVerify(onDone, site = 'annas') {
         } catch (e) { pending = setTimeout(tick, 1500); }
     };
     const at = e => { const r = frame.getBoundingClientRect(); return { x: area.x + (e.clientX - r.left) / r.width * area.width, y: area.y + (e.clientY - r.top) / r.height * area.height }; };
-    frame.addEventListener('click', e => { send({ type: 'click', ...at(e) }); frame.focus(); });
-    // The person's own pointer movement goes along too; some checks look for it.
-    let lastMove = 0;
-    frame.addEventListener('pointermove', e => { const now = Date.now(); if (now - lastMove > 120) { lastMove = now; send({ type: 'move', ...at(e) }); } });
+    // Pointer down, moves and up go to the page as they are, so taps and drags both work. The picture itself
+    // must not be dragged (the browser's own image drag would swallow the gesture).
+    let down = false, lastMove = 0;
+    frame.addEventListener('dragstart', e => e.preventDefault());
+    frame.addEventListener('pointerdown', e => {
+        if (e.button) return;
+        e.preventDefault(); down = true; frame.setPointerCapture(e.pointerId); frame.focus();
+        send({ type: 'down', ...at(e) });
+    });
+    const release = e => { if (!down) return; down = false; send({ type: 'up', ...at(e) }); };
+    frame.addEventListener('pointerup', release);
+    frame.addEventListener('pointercancel', release);
+    // The person's own pointer movement goes along too: closely while dragging, now and then otherwise (some checks look for it).
+    frame.addEventListener('pointermove', e => { const now = Date.now(); if (now - lastMove > (down ? 30 : 120)) { lastMove = now; sendMove({ type: 'move', ...at(e) }); } });
     frame.addEventListener('wheel', e => { e.preventDefault(); send({ type: 'scroll', dy: e.deltaY }); }, { passive: false });
     frame.addEventListener('keydown', e => {
         if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab') return;

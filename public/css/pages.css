@@ -464,7 +464,7 @@ pre.code { margin: 0; padding: 14px 16px; border-radius: 14px; background: #0807
 .verify { position: fixed; inset: 0; z-index: 70; background: rgba(8,7,12,0.82); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .verify-box { width: min(1040px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 26px; background: var(--raised); border: 1px solid rgba(255,255,255,0.16); }
 .v-stage { display: flex; justify-content: center; padding: 8px; border-radius: 16px; background: #fff; }
-.verify-box img { width: 100%; height: auto; border-radius: 8px; background: #fff; cursor: pointer; touch-action: manipulation; image-rendering: auto; }
+.verify-box img { width: 100%; height: auto; border-radius: 8px; background: #fff; cursor: pointer; touch-action: none; user-select: none; -webkit-user-drag: none; image-rendering: auto; }
 @media (max-width: 899px) {
     .verify { padding: 0; align-items: stretch; overflow-y: auto; }
     .verify-box { border-radius: 0; max-height: none; min-height: 100%; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }

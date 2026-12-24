@@ -223,8 +223,10 @@ export async function verificationInput(ev) {
     if (!verify) return false;
     const { page } = verify, num = v => Math.max(0, Math.min(5000, Number(v) || 0));
     try {
-        if (ev.type === 'click') { await page.mouse.move(num(ev.x), num(ev.y), { steps: 4 }); await page.mouse.click(num(ev.x), num(ev.y), { delay: 60 }); }
-        else if (ev.type === 'move') await page.mouse.move(num(ev.x), num(ev.y));
+        // A tap is a down and an up at the same place; a drag (a slider piece) has moves between them.
+        if (ev.type === 'down') { await page.mouse.move(num(ev.x), num(ev.y), { steps: 4 }); await page.mouse.down(); }
+        else if (ev.type === 'up') { await page.mouse.move(num(ev.x), num(ev.y), { steps: 2 }); await page.mouse.up(); }
+        else if (ev.type === 'move') await page.mouse.move(num(ev.x), num(ev.y), { steps: 3 });
         else if (ev.type === 'type') await page.keyboard.type(String(ev.text || '').slice(0, 200));
         else if (ev.type === 'key') await page.keyboard.press(String(ev.key || '').slice(0, 30));
         else if (ev.type === 'scroll') await page.mouse.wheel(0, Math.max(-2000, Math.min(2000, Number(ev.dy) || 0)));
