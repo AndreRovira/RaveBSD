@@ -2,7 +2,7 @@
 // a site's human check (WeLib, Z-Library or Mobilism) from any device (clicks and keys go back to it). RaveBSD never solves it.
 import { $, esc, isPhone, trapTab } from './ui.js';
 
-const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), credentials: 'same-origin' });
+const post = (path, body, signal) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), credentials: 'same-origin', signal });
 
 export const SITE_NAMES = { annas: 'WeLib', zlibrary: 'Z-Library', mobilism: 'Mobilism' };
 export function openVerify(onDone, site = 'annas') {
@@ -24,11 +24,13 @@ export function openVerify(onDone, site = 'annas') {
     // Input goes one request at a time, so a drag's down, moves and up reach the page in order. While one is on
     // its way, further moves are folded into the newest, so a slow connection doesn't build up a backlog.
     let chain = Promise.resolve(), nextMove = null;
-    const send = ev => { chain = chain.then(() => post('/browser/input', ev)).catch(() => {}); };
+    // Each gives up after 8 s, so one lost request never holds back the ones after it.
+    const input = ev => post('/browser/input', ev, AbortSignal.timeout(8000)).catch(() => {});
+    const send = ev => { chain = chain.then(() => input(ev)); };
     const sendMove = ev => {
         if (nextMove) return Object.assign(nextMove, ev);
         nextMove = ev;
-        chain = chain.then(() => { const m = nextMove; nextMove = null; return post('/browser/input', m); }).catch(() => {});
+        chain = chain.then(() => { const m = nextMove; nextMove = null; return input(m); });
     };
     const close = solved => { running = false; clearTimeout(pending); ov.remove(); if (back) back.focus(); onDone && onDone(!!solved); };
     const finish = async () => {

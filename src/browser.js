@@ -25,8 +25,8 @@ const playwright = () => import('playwright').catch(() => null);
 const htmlOf = page => Promise.race([page.content().catch(() => ''), new Promise(ok => setTimeout(() => ok(''), 5000).unref())]);
 // A job that hangs (a page that never settles) must not block every later one, so each gets at most 60 s
 // and then answers with fallback. ponytail: the stuck page stays open until the browser idles out.
-const queue = (fn, fallback = null) => {
-    const run = () => Promise.race([fn(), new Promise(ok => setTimeout(() => { console.warn('Background browser job took over 60 s, skipped'); ok(fallback); }, 60e3).unref())]);
+const queue = (fn, fallback = null, what = 'job') => {
+    const run = () => Promise.race([fn(), new Promise(ok => setTimeout(() => { console.warn(`Background browser job (${what}) took over 60 s, skipped`); ok(fallback); }, 60e3).unref())]);
     const p = chain.then(run, run); chain = p.catch(() => {}); return p;
 };
 
@@ -107,7 +107,7 @@ export function browserGet(url, { isReady = () => true, timeoutMs = 20000 } = {}
             }
             return null;
         } catch (e) { return null; } finally { if (page) await page.close().catch(() => {}); }
-    });
+    }, null, 'loading ' + new URL(url).host);
 }
 
 // fetch() run inside a page on that site, so it carries the browser's cookies, including a bot check the user
@@ -131,7 +131,7 @@ export function browserFetch(origin, path, init, blocked, cookie = '') {
             if (jar.length) await c.addCookies(jar.map(([name, value]) => ({ name, value, url: origin })));
             return await apiPage.evaluate(([u, i]) => fetch(u, { ...i, signal: AbortSignal.timeout(15000) }).then(async r => ({ status: r.status, text: await r.text() })), [path, init]);
         } catch (e) { return null; }
-    });
+    }, null, 'asking ' + new URL(origin).host);
 }
 
 // ── Remote verification ─────────────────────────────────────────────────────
@@ -172,7 +172,7 @@ export function startVerification(url, { phone = false } = {}) {
             page.on('close', () => { if (verify && verify.page === page) { clearTimeout(verify.timer); verify = null; } });
             return { ok: true };
         } catch (e) { return { ok: false, reason: 'Could not start the browser: ' + String(e.message).split('\n')[0].slice(0, 120) }; }
-    }, { ok: false, reason: 'The background browser is busy or stuck. Try again, or restart it in the admin panel, under System.' });
+    }, { ok: false, reason: 'The background browser is busy or stuck. Try again, or restart it in the admin panel, under System.' }, 'opening the check');
 }
 
 // Current HTML of the verification page, so the caller can tell whether the check has been passed.
@@ -219,7 +219,11 @@ export async function verificationFrame({ full = false } = {}) {
     } catch (e) { return null; }
 }
 
-export async function verificationInput(ev) {
+// A browser that has stopped answering must not hold the request (and the person's next taps) forever.
+export function verificationInput(ev) {
+    return Promise.race([sendInput(ev), new Promise(ok => setTimeout(() => ok(false), 5000).unref())]);
+}
+async function sendInput(ev) {
     if (!verify) return false;
     const { page } = verify, num = v => Math.max(0, Math.min(5000, Number(v) || 0));
     try {
