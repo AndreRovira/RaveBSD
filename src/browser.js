@@ -26,7 +26,11 @@ const htmlOf = page => Promise.race([page.content().catch(() => ''), new Promise
 // A job that hangs (a page that never settles) must not block every later one, so each gets at most 60 s
 // and then answers with fallback. ponytail: the stuck page stays open until the browser idles out.
 const queue = (fn, fallback = null, what = 'job') => {
-    const run = () => Promise.race([fn(), new Promise(ok => setTimeout(() => { console.warn(`Background browser job (${what}) took over 60 s, skipped`); ok(fallback); }, 60e3).unref())]);
+    const run = () => {
+        let timer;
+        const late = new Promise(ok => { timer = setTimeout(() => { console.warn(`Background browser job (${what}) took over 60 s, skipped`); ok(fallback); }, 60e3); timer.unref(); });
+        return Promise.race([fn(), late]).finally(() => clearTimeout(timer));
+    };
     const p = chain.then(run, run); chain = p.catch(() => {}); return p;
 };
 
