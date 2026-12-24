@@ -182,7 +182,7 @@ export async function verificationHtml() {
 }
 
 // The part of the page worth looking at: the "I'm not a robot" box, or its challenge (picture, text box, button)
-// once that opens inside the box's frame. DDoS-Guard (Anna's Archive) or DiamWall (Z-Library). Null means the whole page.
+// once that opens inside the box's frame. DDoS-Guard or DiamWall (Z-Library). Cloudflare's box (WeLib, Mobilism) is not found here, so the whole page is shown. Null means the whole page.
 const CHECKS = [['#ddg-captcha iframe', ['#ddg-challenge', '.ddg-captcha']], ['iframe#verification', ['.dw-captcha-root']]];
 async function checkArea(page) {
     try {

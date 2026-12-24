@@ -3,7 +3,7 @@
 import { $, $$, esc, api, icon, prefs, toast, sfx, copy, confirmBox, chevron, sw, segBtns, ago, size, plural, isPhone, anim, priv, patchHtml } from './ui.js';
 import { app, bus, refreshSettings, refreshStatus, drawNav, isAdmin, login } from './app.js';
 import { applyTemplate, TOKENS } from './rename.js';
-import { openVerify } from './verify.js';
+import { openVerify, SITE_NAMES } from './verify.js';
 
 const SECTIONS = [
     ['libraries', 'Libraries', '#FBF8FF'], ['access', 'Access', '#FFB4A2'], ['searching', 'Searching', '#FF9FE8'], ['saving', 'Saving to your devices', '#FFC070'],
@@ -115,24 +115,19 @@ function libraries() {
     const links = sv().justLinks.ebooks.length + sv().justLinks.audiobooks.length;
     const a = libs ? libs.annas : {}, z = libs ? libs.zlib : {}, m = libs ? libs.mobilism : {};
     const annasState = off.has('annas') ? 'Switched off' : a.needsVerify ? 'Needs a human' : 'Answering';
-    const mirrorInfo = mirrorList('annas');
-    const mirrors = mirrorInfo.length ? mirrorInfo.map(d => d.host) : ['annas-archive.gl', 'annas-archive.pk', 'annas-archive.gd'];
-    const mirror = (a.mirror || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-    const order = mirror && mirrors.includes(mirror) ? [mirror, ...mirrors.filter(x => x !== mirror)] : mirrors;
     const cardSwitch = (src, label) => `<button type="button" class="switch" role="switch" aria-checked="${!off.has(src) && !(src === 'mobilism' && !m.login)}" aria-label="${label} on or off" data-src="${src}"></button>`;
     const zState = off.has('zlibrary') ? 'Switched off' : z.needsVerify ? 'Needs a human' : z.login ? (z.error ? 'Login failed' : 'Signed in') : 'Working as a guest';
-    const mState = off.has('mobilism') ? 'Switched off' : !m.login ? 'Off, needs a free account' : m.error ? 'Login failed' : 'Signed in';
+    const mState = off.has('mobilism') ? 'Switched off' : !m.login ? 'Off, needs a free account' : m.needsVerify ? 'Needs a human' : m.error ? 'Login failed' : 'Signed in';
     return `<section class="sset" id="libraries" style="gap:10px">
         <h2 class="h-sec">Libraries</h2>
         <p class="lede" style="max-width:640px">Where RaveBSD asks when you search. These are third-party sites, so use them at your own risk. Your logins stay on this machine and are only ever sent to their own site.</p></section>
     <section aria-label="Needs attention" class="needcards" style="margin-top:20px">
         <div class="pastel yellow on-paper" style="box-shadow:0 20px 50px rgba(255,213,74,0.25)">
-            <div class="ph"><span class="label" style="color:#6B4A00">${annasState}</span>${cardSwitch('annas', "Anna's Archive")}</div>
-            <b class="name">Anna's Archive</b>
+            <div class="ph"><span class="label" style="color:#6B4A00">${annasState}</span>${cardSwitch('annas', 'WeLib')}</div>
+            <b class="name">WeLib</b>
             <span class="desc" style="color:#4A3500">${a.needsVerify ? "It wants proof you're a person. RaveBSD won't solve that for you: open the server's browser here, pass the check yourself, and it's remembered." : 'Answering for now. If it starts asking for proof that you are a person, pass the check here and it is remembered.'}</span>
             ${a.browser === false ? '<span class="desc" style="color:#4A3500;font-weight:700">The background browser is not installed, so the check cannot be opened. Use the image with the browser, or install Chromium.</span>' : ''}
-            <button type="button" class="btn dark" data-act="verify" ${a.browser === false ? ' disabled' : ''}>Open verification view</button>
-            <span class="mirrors">${order.map((h, i) => { const st = (mirrorInfo.find(d => d.host === h) || {}).status; return `<span title="${st ? 'SLUM: ' + st : ''}"${st ? ` style="box-shadow:inset 0 0 0 2px ${MIRROR_COLOURS[st] || 'transparent'}"` : ''}>${i + 1} ${i ? '.' + h.split('.').pop() : esc(h)}</span>`; }).join('')}</span></div>
+            <button type="button" class="btn dark" data-act="verify" ${a.browser === false ? ' disabled' : ''}>Open verification view</button></div>
         <form class="pastel mint on-paper" data-form="zlib" autocomplete="off">
             <div class="ph"><span class="label" style="color:#0B5E43">${zState}</span>${cardSwitch('zlibrary', 'Z-Library')}</div>
             <b class="name">Z-Library</b>
@@ -146,7 +141,8 @@ function libraries() {
             <div class="ph"><span class="label" style="color:#3B2A80">${mState}</span>${cardSwitch('mobilism', 'Mobilism')}</div>
             <b class="name">Mobilism</b>
             <span class="desc" style="color:#2E2166">Only members can search it. Add a free account and it joins in.</span>
-            ${m.error ? `<span class="err" style="color:#8A2A12">${esc(m.error)}</span>` : ''}
+            ${m.error && !m.needsVerify ? `<span class="err" style="color:#8A2A12">${esc(m.error)}</span>` : ''}
+            ${m.needsVerify ? `<span class="desc" style="color:#2E2166">Its bot check wants proof you're a person. Pass it once in the server's browser and it's remembered.</span><button type="button" class="btn dark" data-act="verify" data-site="mobilism" style="color:#B7A4FF"${a.browser === false ? ' disabled' : ''}>Open verification view</button>` : ''}
             <label class="field">Username<input class="input priv" name="username" value="${esc(m.username || '')}" autocomplete="off"></label>
             <label class="field">Password<input class="input" type="password" name="password" placeholder="${m.login ? 'Saved. Type to replace it.' : ''}" autocomplete="off"></label>
             <div class="btnrow"><button type="submit" class="btn dark" style="color:#B7A4FF;flex:1">Save and test</button>${m.login ? '<button type="button" class="btn outline-ink" data-act="forget-mobilism">Forget</button>' : ''}</div></form>
@@ -183,7 +179,7 @@ const MIRROR_TEXT = { up: 'up', degraded: 'slow', protected: 'bot check', down: 
 const mirrorList = k => ((app.status && app.status.mirrors && app.status.mirrors.groups) || {})[k] || [];
 function slumCard() {
     const m = (app.status && app.status.mirrors) || { on: sv().sources.slum, groups: {} };
-    const names = { libgen: 'LibGen', annas: "Anna's Archive", zlibrary: 'Z-Library' };
+    const names = { libgen: 'LibGen', zlibrary: 'Z-Library' };
     const state = !m.on ? 'Off. RaveBSD uses its built-in mirror lists and learns from its own searches.'
         : m.error ? `${esc(m.error)}. Using the built-in lists until it answers.`
         : m.at ? `Checked ${ago(m.at)}. Working mirrors are tried first; ones that are down go last.` : 'Checking…';
@@ -416,7 +412,7 @@ function system() {
     const upLine = !up ? '' : up.error ? `<span class="desc" style="color:#FF8A65">${esc(up.error)}</span>` : up.newer ? `<span class="desc" style="color:#FFD54A">Version ${esc(up.latest)} is out. Update with ./update.sh or docker compose pull.</span>` : `<span class="desc" style="color:#5EEAB4">Up to date · checked just now</span>`;
     const conn = ui.conn ? (ui.conn.online ? `<span class="desc" style="display:flex;align-items:center;gap:8px;color:#5EEAB4"><span style="width:8px;height:8px;border-radius:50%;background:#5EEAB4;box-shadow:0 0 10px #5EEAB4"></span>Online · reachable at <span class="mono" style="font-size:14px">${esc(location.host)}</span> · internet reachable (${ui.conn.ms} ms)</span>` : '<span class="desc" style="color:#FF8A65">The server cannot reach the internet.</span>') : `<span class="desc">Reachable at <span class="mono" style="font-size:14px">${esc(location.host)}</span>. Check whether the server can reach the internet.</span>`;
     const sbx = ui.browserSandboxed === false ? " It runs without Chromium's sandbox: this host blocks what the sandbox needs. In Docker, start it with the seccomp-chromium.json profile, as compose.yaml does." : ui.browserSandboxed ? ' Sandboxed.' : '';
-    const br = ui.browser == null ? "For Anna's Archive and for Z-Library searches without an account." : ui.browser ? "For Anna's Archive and for Z-Library searches without an account. Ready." + sbx : 'Not installed. Anna\'s Archive checks and Z-Library guest searches need it (the standard Docker image includes it).';
+    const br = ui.browser == null ? 'For WeLib, Mobilism and Z-Library searches without an account.' : ui.browser ? 'For WeLib, Mobilism and Z-Library searches without an account. Ready.' + sbx : 'Not installed. WeLib and Mobilism checks and Z-Library guest searches need it (the standard Docker image includes it).';
     return head('system', 'System') + `<div class="card rows">
         ${row('Show badges on the nav bar', 'The count on Shelf and the dot on Settings. Switch them off to keep the bar quiet. The details stay inside each page.', swk('system.badges', s.system.badges, 'Show badges on the nav bar'))}
         ${row(`RaveBSD <span class="mono" style="font-size:16px;font-weight:500">${esc(st.version || '')}</span>`, '', `<button type="button" class="btn outline" data-act="update">Check now</button>`, upLine)}
@@ -556,7 +552,7 @@ async function click(e) {
             try { await api('/api/sessions/end', { method: 'POST' }); toast('Everyone else is signed out'); } catch (err) { toast(err.message); }
             return;
         }
-        case 'verify': { const z = t.dataset.site === 'zlibrary'; return openVerify(ok => { toast(ok ? `Check passed. ${z ? 'Z-Library' : "Anna's Archive"} answers again.` : 'Not passed yet'); reloadLibs(); }, z ? 'zlibrary' : 'annas'); }
+        case 'verify': { const site = t.dataset.site || 'annas'; return openVerify(ok => { toast(ok ? `Check passed. ${SITE_NAMES[site]} answers again.` : 'Not passed yet'); reloadLibs(); }, site); }
         case 'forget-zlib': case 'forget-mobilism': {
             const src = t.dataset.act.slice(7);
             await api('/api/creds', { body: { [src === 'zlib' ? 'zlib' : 'mobilism']: null } }); toast('Login removed'); return reloadLibs();

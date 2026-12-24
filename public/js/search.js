@@ -10,11 +10,11 @@ import { app, bus, go, setBg, drawNav } from './app.js';
 import { tidyName } from './rename.js';
 
 const LIBS = {
-    libgen: 'LibGen', annas: "Anna's Archive", archive: 'Internet Archive', gutenberg: 'Project Gutenberg', openstax: 'OpenStax',
+    libgen: 'LibGen', annas: 'WeLib', archive: 'Internet Archive', gutenberg: 'Project Gutenberg', openstax: 'OpenStax',
     libretexts: 'LibreTexts', memoryoftheworld: 'Memory of the World', royallib: 'RoyalLib', zlibrary: 'Z-Library', mobilism: 'Mobilism',
     audiobookbay: 'AudiobookBay', librivox: 'LibriVox', audiobooksbee: 'AudiobooksBee',
 };
-const SHORT_SRC = { 'Library Genesis': 'LIBGEN', "Anna's Archive": "ANNA'S", 'Internet Archive': 'ARCHIVE', 'Project Gutenberg': 'GUTENBERG', 'Memory of the World': 'MOTW', 'Z-Library': 'Z-LIBRARY' };
+const SHORT_SRC = { 'Library Genesis': 'LIBGEN', WeLib: 'WELIB', 'Internet Archive': 'ARCHIVE', 'Project Gutenberg': 'GUTENBERG', 'Memory of the World': 'MOTW', 'Z-Library': 'Z-LIBRARY' };
 const srcName = s => (s === 'Library Genesis' ? 'LibGen' : s || '');
 const srcShort = s => SHORT_SRC[s] || String(s || '').toUpperCase();
 const LINK = {

@@ -9,8 +9,8 @@ const SLUM_URL = 'https://open-slum.org/';
 const EVERY_MS = 30 * 60e3;
 // Lower is better. Domains SLUM does not know sit between protected and down.
 export const RANK = { up: 0, degraded: 1, protected: 2, unknown: 2.5, down: 3 };
-// Which of SLUM's domains each RaveBSD source can use for searching (Anna's also lists download servers).
-const USABLE = { annas: h => /^annas-archive\./.test(h), libgen: h => /^libgen\./.test(h), zlibrary: () => true };
+// Which of SLUM's domains each RaveBSD source can use for searching.
+const USABLE = { libgen: h => /^libgen\./.test(h), zlibrary: () => true };
 
 export const slum = { at: 0, error: '', sites: {} };
 
@@ -69,7 +69,7 @@ export function slumOrder(service, staticList) {
 // What the page shows in Settings and uses to swap link-out pills to a working mirror.
 export function slumSummary() {
     const groups = {};
-    for (const k of ['annas', 'libgen', 'zlibrary']) if (slum.sites[k]) groups[k] = slum.sites[k].filter(d => USABLE[k](d.host));
+    for (const k of ['libgen', 'zlibrary']) if (slum.sites[k]) groups[k] = slum.sites[k].filter(d => USABLE[k](d.host));
     return { on: settings.sources.slum, at: slum.at, error: slum.error, groups };
 }
 

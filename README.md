@@ -37,7 +37,7 @@ Click any screenshot to see it full size.
 - **qBittorrent.** Audiobook magnets go straight to your qBittorrent, and finished torrents are renamed and shelved like everything else.
 - **VPN.** Send searches and downloads through a VPN with [Gluetun](https://github.com/qdm12/gluetun), and pause searches and downloads if the tunnel drops.
 - **Three ways to run it.** Just for you, for friends and family with their own logins, or open to the public. See [Who can use it](#who-can-use-it).
-- **Working mirrors first.** Mirror status from [SLUM](https://open-slum.org) decides which LibGen, Anna's Archive and Z-Library domains are tried first.
+- **Working mirrors first.** Mirror status from [SLUM](https://open-slum.org) decides which LibGen and Z-Library domains are tried first.
 - **Notifications** when a download lands on your shelf or space runs low. Allow them in Settings under This browser (browsers only allow them over HTTPS or on `localhost`); the admin panel picks which ones are sent.
 
 ## Sources
@@ -47,7 +47,7 @@ Click any screenshot to see it full size.
 | Source | Notes |
 | --- | --- |
 | LibGen | Tries another mirror when one is down or overloaded |
-| Anna's Archive | May ask for a one-time human check, which you complete yourself in the admin panel under Libraries |
+| WeLib | Replaces Anna's Archive, which shut down in December 2026. Same catalogue. May ask for a one-time human check, which you complete yourself in the admin panel under Libraries |
 | Z-Library | Works without an account. Adding your login makes it faster and gives direct downloads within your daily limit |
 | Internet Archive | Lending-library items are left out |
 | Project Gutenberg | |
@@ -55,7 +55,7 @@ Click any screenshot to see it full size.
 | LibreTexts | |
 | Memory of the World | |
 | RoyalLib | Russian-language library. Refuses connections from some countries |
-| Mobilism | Needs a free account |
+| Mobilism | Needs a free account. May ask for a one-time human check, like WeLib |
 
 **Audiobooks**
 
@@ -66,7 +66,7 @@ Click any screenshot to see it full size.
 | AudiobooksBee | Links to the file host |
 | Internet Archive | Whole books, every track in one download, with running time |
 | LibGen | Only the audio files it happens to hold |
-| Mobilism | Needs a free account |
+| Mobilism | Needs a free account. May ask for a one-time human check, like WeLib |
 
 The results page also has link pills for many more sites that can only be opened in your browser. Add, remove or reset them in the admin panel under Libraries.
 
@@ -165,7 +165,7 @@ Everything RaveBSD saves is in the `data/` folder next to `compose.yaml`, and yo
 | `settings.json` | Your settings, source logins and accounts (passwords are stored hashed) |
 | `shelf.json` | The list of books on your shelf |
 | `stats.json` | Download counts per day |
-| `browser-profile/` | The background browser's saved state, including a passed Anna's Archive check |
+| `browser-profile/` | The background browser's saved state, including a passed WeLib or Mobilism check |
 
 - Nothing is sent anywhere except to the sources you search and the sites your downloads come from. The only other requests are to [SLUM](https://open-slum.org) every 30 minutes for mirror status (switch it off under Libraries), to a public torrent cache (itorrents.org) when you press Torrent file on an audiobook, to GitHub when you press Check now (for updates) and to Project Gutenberg when you press Check connection, both in the admin panel under System. Outside Docker, the background browser is also downloaded once from Playwright when you install. None of them carry your searches.
 - Searches themselves are never saved, and they are not written to the logs. Recent results stay in memory for 10 minutes to speed up repeat searches and are gone after a restart.

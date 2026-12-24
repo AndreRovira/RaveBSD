@@ -227,3 +227,41 @@ console.log('All sources tests passed.');
     delete globalThis.caches;
     console.log('cached results stay downloadable: ok');
 }
+
+// Mobilism's Cloudflare page counts as a check waiting for a person, the forum itself as passed.
+{
+    const { mobilismPageState } = await import('../src/sources.js');
+    assert.equal(mobilismPageState('<html><head><title>Just a moment...</title></head><script src="/cdn-cgi/challenge-platform/x"></script>'), 'captcha');
+    assert.equal(mobilismPageState('<html><title>Mobilism Forums</title><a href="./ucp.php?mode=login">'), 'solved');
+    assert.equal(mobilismPageState(''), 'loading');
+    console.log('Mobilism check state: ok');
+}
+
+// WeLib's result card, as it was on 2026-12-24: cover link, title link with an <h2>, author after the
+// user-edit icon, a rating span with nested stars, and a row of "epub · PDF", "· English", "· 1976", "· 2.3 MB".
+{
+    const { parseAnnasHtml } = await import('../src/sources.js');
+    const card = (md5, title, rows) => `<div class="block bg-white px-2 mb-2"><div class="flex flex-wrap"><div class="w-20">
+        <a href="/md5/${md5}"><div class="book-cover"><img class="w-full" src="https://img.y-cdn-y.com/covers/proxy?url=x&amp;w=200" loading="lazy">
+        <div class="fallback-cover"><div class="book-title">${title}</div><div class="book-author">Someone Else</div></div></div></a></div>
+        <div class="flex-1 min-w-0"><div class="flex"><div class="w-full">
+        <a href="/md5/${md5}"><h2 class="font-semibold text-md">${title}</h2></a>
+        <p class="text-sm"><i class="icon-[mingcute--user-edit-line] p-2"></i><a class="text-gray-700" href="/search?q=Frank+Herbert">Frank Herbert</a></p>
+        <p><span class="text-gray-800 font-semibold text-sm"> 4.0 ( 266,103 )<span class="relative"><span>★★★★★</span></span></span></p>
+        <div class="mb-1">${rows.map(r => `<span class="text-gray-800 font-semibold text-sm">${r}</span>`).join('')}</div>
+        </div></div></div></div><div class="overflow-x-auto"><a href="/auto_download/${md5}/0/0"><span>Download</span></a></div></div>`;
+    const html = card('7cdffc57a98d34c7f0b96af8ece5592a', 'Children of Dune', ['epub · PDF', '· English', '· 1976', '· 2.3 MB'])
+        + card('b261f02acd7b3610c5ec1665372c363a', 'Dune Messiah &amp; More', ['mobi', '· English', '· 0.4 MB']);
+    const r = parseAnnasHtml(html, 'https://welib.gl');
+    assert.equal(r.length, 2);
+    assert.deepEqual(r[0], { title: 'Children of Dune', author: 'Frank Herbert', year: '1976', format: 'epub', filesize: 2.3e6, language: 'English',
+        source: 'WeLib', downloadUrl: 'https://welib.gl/md5/7cdffc57a98d34c7f0b96af8ece5592a', md5: '7CDFFC57A98D34C7F0B96AF8ECE5592A',
+        coverUrl: 'https://img.y-cdn-y.com/covers/proxy?url=x&w=200' });
+    assert.equal(r[1].title, 'Dune Messiah & More');
+    assert.equal(r[1].year, '');
+    assert.equal(r[1].filesize, 0.4e6);
+    const { annasPageState } = await import('../src/sources.js');
+    assert.equal(annasPageState('<h2>WeLib</h2><h2>Verify you are human</h2><form method="POST" id="captcha-form">'), 'captcha');
+    assert.equal(annasPageState(html), 'solved');
+    console.log('WeLib parser: ok');
+}

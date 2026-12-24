@@ -2,7 +2,7 @@
 //
 // What is in this file, top to bottom:
 //   helpers         fetch with a timeout, mirror ranking, result scoring
-//   sources         one section each (LibGen, Anna's Archive, ...) with a searchX() and often a resolveX()
+//   sources         one section each (LibGen, WeLib, ...) with a searchX() and often a resolveX()
 //   merge and rank  combines every source's results into one list
 //   runFullSearch   runs all sources at once and reports progress
 //   router          the HTTP routes (the default export)
@@ -61,10 +61,10 @@ function isHttpUrl(u) {
 }
 
 // Mirror lists. Domains change often, so these are fixed lists that rankMirrors() reorders by health.
-// Last checked 2026-10-02: every LibGen mirror answered. annas-archive.li is a parked page and the other
-// Anna's mirrors show a bot check (see searchAnnas).
+// Last checked 2026-10-02: every LibGen mirror answered. WeLib (2026-12-24): welib.org redirects to welib.gl,
+// both behind Cloudflare's check (see searchAnnas).
 const LIBGEN_MIRRORS = ['https://libgen.li', 'https://libgen.bz', 'https://libgen.gl', 'https://libgen.la', 'https://libgen.vg'];
-const ANNAS_MIRRORS  = ['https://annas-archive.gl', 'https://annas-archive.pk', 'https://annas-archive.gd'];
+const ANNAS_MIRRORS  = ['https://welib.gl', 'https://welib.org'];
 
 // Remembers which hosts have been failing. After 3 failures in a row a host is skipped for 5 minutes.
 // avgMs is a running average of response time, so faster hosts are tried first.
@@ -165,7 +165,7 @@ let uaMode = 'browser';
 export const setUserAgentMode = m => { uaMode = m === 'rave' ? 'rave' : 'browser'; };
 export const currentUA = () => (uaMode === 'rave' ? RAVE_UA : BROWSER_UA);
 
-// Per-source access the user supplies in settings or env: { annas: {cookie, ua, mirror},
+// Per-source access the user supplies in settings or env: { annas: {cookie, ua, mirror} (WeLib),
 // zlib: {email, password, domain}, mobilism: {username, password} }. Only ever sent to that source.
 export const creds = {};
 export const setCreds = c => { for (const k of Object.keys(creds)) delete creds[k]; Object.assign(creds, c || {}); };
@@ -241,7 +241,7 @@ function strip(s) {
         .trim();
 }
 
-// Turns a number and unit (KB, MB, GB, or k, m, g) into bytes. LibGen, Anna's and AudiobookBay each write
+// Turns a number and unit (KB, MB, GB, or k, m, g) into bytes. LibGen, WeLib and AudiobookBay each write
 // the unit a little differently. Unknown units are treated as KB.
 export function parseFilesizeBytes(numStr, unitStr) {
     const n = parseFloat(numStr);
@@ -618,20 +618,24 @@ async function resolveRoyalLibLinks(results, topN = 8) {
     return results;
 }
 
-// ── Anna's Archive ──────────────────────────────────────────────────────────
-// Each result: <div class="flex pt-3 pb-3 border-b ...">, containing a cover
-// link, a title link (<a href="/md5/HASH" class="...js-vim-focus...">), an
-// author link, and a metadata line "English [en] · EPUB · 0.5MB · 2008 · ...".
+// ── WeLib (in Anna's Archive's place) ───────────────────────────────────────
+// Anna's Archive shut down on 2026-12-16. WeLib serves the same catalogue (same md5 ids, so the same LibGen
+// files), so it takes Anna's place. It keeps Anna's internal id 'annas', so saved settings (switched off, a
+// pasted cookie or mirror) still apply. Each result: <div class="block ..."> holding a cover link and a title
+// link <a href="/md5/HASH"><h2>TITLE</h2></a>, the author after an icon-[mingcute--user-edit-line] icon, and
+// a row of spans "epub · PDF", "· English", "· 1976", "· 2.3 MB".
 
-// Anna's mirrors show a DDoS-Guard bot check, even from home connections, and it can escalate to a human
-// check that RaveBSD never tries to solve. Ways past it, in order: the background browser (it remembers a
+// WeLib sits behind a check, even from home connections: welib.org behind Cloudflare's "Just a moment" page,
+// welib.gl behind its own hCaptcha (a redirect to /verify_captcha). RaveBSD never tries to pass either itself. Ways past it, in order: the background browser (it remembers a
 // check you passed in the Verify view), or a Cookie header pasted into settings (tied to the mirror, IP
-// and User-Agent, and it expires). When nothing works Anna's is skipped for 10 minutes and shown as unavailable.
+// and User-Agent, and it expires). When nothing works WeLib is skipped for 10 minutes and shown as unavailable.
+const isCfCheck = t => /<title>Just a moment|challenge-platform|cf-chl/i.test(t);
 let annasBlockedUntil = 0;
 let annasExpired = false;
 const ANNAS_BLOCK_MS = 10 * 60 * 1000;
 const ANNAS_PROBE_MS = 30 * 1000;
-const isDdosGuard = t => /<title>DDoS-Guard|\/\.well-known\/ddos-guard\//i.test(t);
+const isWelibCheck = t => isCfCheck(t) || /id="captcha-form"/.test(t);
+const hasResults = t => /href="\/md5\/[a-f0-9]{32}"/.test(t) && !isWelibCheck(t);
 let annasNeedsVerify = false;
 export const annasStatus = async () => ({
     configured: !!(creds.annas && creds.annas.cookie),
@@ -640,23 +644,17 @@ export const annasStatus = async () => ({
     browser: await browserAvailable(),
     verifyOpen: verifyWindowOpen(),
 });
-// Verification starts on a search page: that is where the site's check appears, the home page is not gated.
-export const annasVerifyUrl = () => ((creds.annas && creds.annas.mirror) || slumOrder('annas', ANNAS_MIRRORS)[0]).replace(/\/+$/, '') + '/search?q=dune';
-// 'solved' (real results), 'captcha' (a human check is showing), or 'loading'.
-export const annasPageState = html =>
-    html.includes('ddg-captcha') ? 'captcha'
-    : ((html.includes('js-vim-focus') || html.includes('/md5/')) && !isDdosGuard(html)) ? 'solved' : 'loading';
+// Verification starts on a search page: that is where the site's check appears.
+export const annasVerifyUrl = () => ((creds.annas && creds.annas.mirror) || ANNAS_MIRRORS[0]).replace(/\/+$/, '') + '/search?q=dune';
+// 'solved' (real results), 'captcha' (the check is showing), or 'loading'.
+export const annasPageState = html => isWelibCheck(html) ? 'captcha' : hasResults(html) ? 'solved' : 'loading';
 
 // Called when the user finishes remote verification: did the check actually pass?
 export async function annasRecheck() {
-    const html = await browserGet(annasVerifyUrl(), {
-        timeoutMs: 15000,
-        isReady: t => (t.includes('js-vim-focus') || t.includes('/md5/')) && !isDdosGuard(t) || t.includes('ddg-captcha'),
-    });
-    const solved = !!html && !html.includes('ddg-captcha') && !isDdosGuard(html);
-    annasNeedsVerify = !solved;
-    if (solved) annasBlockedUntil = 0;
-    return solved;
+    const html = await browserGet(annasVerifyUrl(), { timeoutMs: 15000, isReady: hasResults });
+    annasNeedsVerify = !html;
+    if (html) annasBlockedUntil = 0;
+    return !!html;
 }
 
 async function searchAnnas(query, mode) {
@@ -666,106 +664,66 @@ async function searchAnnas(query, mode) {
     if (annasBlockedUntil) annasBlockedUntil = Date.now() + ANNAS_PROBE_MS;
 
     const a = creds.annas && creds.annas.cookie ? creds.annas : null;
-    const mirrors = a ? [(a.mirror || ANNAS_MIRRORS[0]).replace(/\/+$/, '')] : await orderedMirrors('annas', ANNAS_MIRRORS);
+    const mirrors = a ? [(a.mirror || ANNAS_MIRRORS[0]).replace(/\/+$/, '')] : rankMirrors(ANNAS_MIRRORS, hostHealth);
     const headers = a ? { Cookie: a.cookie, ...(a.ua ? { 'User-Agent': a.ua } : {}) } : {};
-    const extra = mode === 'audiobooks' ? '&ext=mp3&ext=m4b&ext=aac' : '';
-    const found = await fetchFirstValid(
-        mirrors,
-        m => `${m}/search?q=${encodeURIComponent(query)}${extra}`,
-        // Absence of the result markers on a non-challenge page means a parked
-        // or error page, not zero results.
-        text => (text.includes('js-vim-focus') || text.includes('/md5/')) ? true : (isDdosGuard(text) ? 'challenged' : false),
+    const url = m => `${m}/search?q=${encodeURIComponent(query)}`;
+    const found = await fetchFirstValid(mirrors, url,
+        // No result links on a page that is not the check means a parked or error page, not zero results.
+        text => hasResults(text) ? true : (isWelibCheck(text) ? 'challenged' : false),
         { ms: 8000, headers }
     );
     if (found.mirror) { annasBlockedUntil = 0; annasExpired = false; annasNeedsVerify = false; return parseAnnasHtml(found.text, found.mirror); }
     if (found.challengedAll && !verifyWindowOpen()) {
         // Plain fetch is challenged: try the background browser, whose profile remembers a check the user
-        // already passed. The code never tries to solve a human check itself.
+        // already passed. The code never tries to pass a human check itself.
         const mirror = mirrors[0];
-        const html = await browserGet(`${mirror}/search?q=${encodeURIComponent(query)}${extra}`, {
-            timeoutMs: 15000,
-            isReady: t => (t.includes('js-vim-focus') || t.includes('/md5/')) && !isDdosGuard(t) || t.includes('ddg-captcha'),
-        });
-        if (html && !html.includes('ddg-captcha') && !isDdosGuard(html)) { annasBlockedUntil = 0; annasExpired = false; annasNeedsVerify = false; return parseAnnasHtml(html, mirror); }
-        annasNeedsVerify = !!html;
+        const html = await browserGet(url(mirror), { timeoutMs: 15000, isReady: hasResults });
+        if (html) { annasBlockedUntil = 0; annasExpired = false; annasNeedsVerify = false; return parseAnnasHtml(html, mirror); }
+        annasNeedsVerify = await browserAvailable();
     }
     if (found.challengedAll) { if (a) annasExpired = true; annasBlockedUntil = Date.now() + ANNAS_BLOCK_MS; return unavailable(); }
     annasBlockedUntil = 0; // plain outage, not a challenge: try again next search
     return [];
 }
 
-function parseAnnasHtml(html, mirror) {
-    const results = [];
-
-    // Pattern for title anchor:
-    // <a href="/md5/HASH" class="...js-vim-focus...">TITLE TEXT</a>
-    const titlePattern = /<a\s[^>]*href="(\/md5\/[a-f0-9]+)"[^>]*class="[^"]*js-vim-focus[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
-
+export function parseAnnasHtml(html, mirror) {
+    const results = [], seen = new Set();
+    // The title link is the one whose text is an <h2>; the cover link before it has the same href.
+    const titlePattern = /<a\s[^>]*href="\/md5\/([a-f0-9]{32})"[^>]*>\s*<h2[^>]*>([\s\S]*?)<\/h2>/gi;
     let m;
     while ((m = titlePattern.exec(html)) !== null) {
-        const href  = m[1]; // /md5/HASH
-        const title = strip(m[2]);
-        if (!title || title.length < 2) continue;
+        const md5 = m[1].toUpperCase(), title = strip(m[2]);
+        if (!title || title.length < 2 || seen.has(md5)) continue;
+        seen.add(md5);
 
-        const md5 = href.replace('/md5/', '').toUpperCase();
+        // The cover <img> sits in the cover link just before the title link.
+        const pre = html.slice(Math.max(0, m.index - 2500), m.index);
+        const covers = [...pre.matchAll(/<img\s[^>]*?\bsrc="(https?:\/\/[^"]+)"/gi)];
+        const coverUrl = covers.length ? covers[covers.length - 1][1].replace(/&amp;/g, '&') : '';
 
-        // Cover <img> sits in an <a href="/md5/HASH"> just before the title
-        // link, so look back up to 1200 chars to catch it.
-        const preContext = html.slice(Math.max(0, m.index - 1200), m.index);
-        let coverUrl = '';
-        // libgen.li's fictioncovers CDN is what Anna's Archive actually uses
-        const coverImgMatch = preContext.match(/src="(https?:\/\/libgen\.li\/fictioncovers\/[^"]+\.(?:jpg|jpeg|png|webp))"/i);
-        if (coverImgMatch) {
-            coverUrl = coverImgMatch[1];
-        } else {
-            const fallbackCover = preContext.match(/src="(https?:\/\/[^"]*(?:covers|thumb)[^"]*\.(?:jpg|jpeg|png|webp))"/i);
-            if (fallbackCover) coverUrl = fallbackCover[1];
-        }
-
-        const context = html.slice(m.index + m[0].length, m.index + m[0].length + 1200);
-
-        // Author link is tagged with an icon-[mdi--user-edit] span
-        let author = '';
-        const authorMatch = context.match(/<a[^>]*href="\/search\?q=[^"]*"[^>]*>[\s\S]*?icon-\[mdi--user-edit\][\s\S]*?<\/a>/i);
-        if (authorMatch) {
-            author = strip(authorMatch[0]);
-        } else {
-            const fallbackAuthor = context.match(/<a[^>]*href="\/search\?q=([^"]*)"[^>]*>([^<]*)<\/a>/i);
-            if (fallbackAuthor) author = strip(fallbackAuthor[2]);
-        }
-
-        // "text-gray-800" div holds e.g. "English [en] · EPUB · 0.5MB · 2008 · ..."
-        let format = '', language = '', year = '', filesize = 0;
-        const metaMatch = context.match(/<div[^>]*text-gray-800[^>]*>([\s\S]*?)<\/div>/i);
-        if (metaMatch) {
-            const metaText = strip(metaMatch[1]);
-            const langM = metaText.match(/([A-Za-z]+)\s*\[([a-z]{2})\]/);
-            if (langM) language = langM[1];
-
-            const fmtM = metaText.match(/\b(epub|mobi|fb2|azw3|pdf|djvu|cbz|cbr|doc|docx|txt|mp3|m4b)\b/i);
-            if (fmtM) format = fmtM[1].toLowerCase();
-
-            const szM = metaText.match(/([\d.]+)\s*(KB|MB|GB)/i);
-            if (szM) filesize = parseFilesizeBytes(szM[1], szM[2]);
-
-            const yearM = metaText.match(/\b(1[89]\d{2}|20[012]\d)\b/);
-            if (yearM) year = yearM[1];
-        }
+        // Up to the next result's title link.
+        const context = html.slice(m.index + m[0].length, m.index + m[0].length + 4000).split(/href="\/md5\//)[0];
+        const authorM = context.match(/user-edit[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i);
+        // The detail row: spans with "epub · PDF", "· English", "· 1976", "· 2.3 MB" (any may be missing).
+        const spans = [...context.matchAll(/<span[^>]*text-sm[^>]*>([^<]*)<\/span>/gi)].map(x => strip(x[1]).replace(/^·\s*/, '')).filter(Boolean);
+        const fmtM = spans.join(' ').match(/\b(epub|mobi|fb2|azw3|pdf|djvu|cbz|cbr|doc|docx|txt|mp3|m4b)\b/i);
+        const yearS = spans.find(x => /^(1[5-9]\d{2}|20[0-2]\d)$/.test(x));
+        const sizeM = spans.join(' ').match(/([\d.]+)\s*(KB|MB|GB)\b/i);
+        const langS = spans.find(x => /^[A-Z][a-z]+(?:\s[A-Z][a-z]+)?$/.test(x));
 
         results.push({
             title,
-            author,
-            year,
-            format,
-            filesize,
-            language,
-            source:      "Anna's Archive",
-            downloadUrl: `${mirror}${href}`,
+            author:      authorM ? strip(authorM[1]) : '',
+            year:        yearS || '',
+            format:      fmtM ? fmtM[1].toLowerCase() : '',
+            filesize:    sizeM ? parseFilesizeBytes(sizeM[1], sizeM[2].toUpperCase()) : 0,
+            language:    langS || '',
+            source:      'WeLib',
+            downloadUrl: `${mirror}/md5/${m[1]}`,
             md5,
-            coverUrl,
+            coverUrl:    isHttpUrl(coverUrl) ? coverUrl : '',
         });
     }
-
     return results.slice(0, 20);
 }
 
@@ -1366,7 +1324,7 @@ const ZLIB_DOMAINS = ['https://z-library.sk', 'https://1lib.sk', 'https://z-lib.
 const ZLIB_SESSION_MS = 6 * 3600 * 1000;
 let zlibSession = null; // { domain, cookie, at }
 let zlibError = '';
-// Z-Library's domains sit behind DiamWall, a bot check with an "I'm not a robot" box. Like Anna's Archive, a
+// Z-Library's domains sit behind DiamWall, a bot check with an "I'm not a robot" box. Like WeLib, a
 // person passes it once in the server's browser (Settings, verification view); RaveBSD never solves it itself.
 const isDiamWall = t => /DiamWall/.test(t);
 let zlibWall = ''; // the domain whose check is waiting for a person
@@ -1548,9 +1506,48 @@ const MOBILISM_FORUMS = {
     ebooks: [1285, 122, 1345, 1328, 545, 1346, 892, 126, 1292, 1340, 1293, 1294, 121, 1295],
 };
 const MOBILISM_SESSION_MS = 3600 * 1000;
-let mobilismSession = null; // { cookie, at }
+let mobilismSession = null; // { cookie, at }, or { browser: true, at } when it lives in the browser profile
 let mobilismError = '';
-export const mobilismStatus = () => ({ error: mobilismError });
+// Mobilism sits behind Cloudflare's "Just a moment" check (isCfCheck, see WeLib), which refuses plain requests
+// from a server. Then login and search run from inside the background browser, carrying a check a person passed
+// once in the Verify view (Settings). Like WeLib and Z-Library, RaveBSD never solves the check itself.
+let mobilismWall = false;
+export const mobilismStatus = () => ({ error: mobilismError, needsVerify: mobilismWall });
+export const mobilismVerifyUrl = () => MOBILISM_BASE + '/';
+export const mobilismPageState = html => isCfCheck(html) ? 'captcha' : /phpbb|mobilism/i.test(html) ? 'solved' : 'loading';
+export async function mobilismRecheck() {
+    const html = await browserGet(mobilismVerifyUrl(), { timeoutMs: 15000, isReady: t => !isCfCheck(t) && /phpbb|mobilism/i.test(t) });
+    const solved = !!html;
+    mobilismWall = !solved;
+    if (solved) { mobilismSession = null; mobilismError = ''; }
+    return solved;
+}
+// A request from inside the background browser. Its cookies (Cloudflare's and the forum login) stay in the profile.
+async function mobilismBrowser(path, init = {}) {
+    const b = await browserFetch(MOBILISM_BASE, path, { ...init, credentials: 'include' }, isCfCheck);
+    if (b && !isCfCheck(b.text)) { mobilismWall = false; return b; }
+    mobilismWall = await browserAvailable();
+    mobilismError = mobilismWall ? 'Mobilism wants proof you are a person' : 'Mobilism is behind a bot check, and the background browser is not installed';
+    return null;
+}
+async function mobilismLoginBrowser(c) {
+    const page = await mobilismBrowser('/ucp.php?mode=login');
+    if (!page) return null;
+    const ok = t => /mode=logout/.test(t); // phpBB shows the Logout link only to a signed-in member
+    if (!ok(page.text)) {
+        const sid = (page.text.match(/name="sid" value="([a-f0-9]+)"/) || [])[1];
+        if (!sid) { mobilismError = 'Login page not recognised'; return null; }
+        const res = await mobilismBrowser(`/ucp.php?mode=login&sid=${sid}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ username: c.username, password: c.password, login: 'Login', redirect: 'index.php', sid, autologin: 'on' }).toString() });
+        if (!res) return null;
+        if (!ok(res.text)) {
+            mobilismError = strip((res.text.match(/class="error"[^>]*>([\s\S]*?)<\/(?:div|p)>/) || [])[1] || 'Login failed').slice(0, 140);
+            return null;
+        }
+    }
+    mobilismError = '';
+    return (mobilismSession = { browser: true, at: Date.now() });
+}
 const mobilismConfigured = () => !!(creds.mobilism && creds.mobilism.username && creds.mobilism.password);
 
 // Folds a response's Set-Cookie headers into a cookie string.
@@ -1570,9 +1567,8 @@ async function mobilismLogin() {
         let cookie = mergeCookies('', page);
         const html = await page.text();
         const sid = (html.match(/name="sid" value="([a-f0-9]+)"/) || [])[1];
-        // ponytail: Cloudflare's check refuses this server outright; going through the background browser
-        // (as Z-Library does) would get past it if Mobilism keeps it on.
-        if (!sid) { mobilismError = /Just a moment|cf-chl|challenge-platform/i.test(html) ? 'Mobilism is behind a bot check that refuses this server' : 'Login page not recognised'; return null; }
+        if (isCfCheck(html)) return mobilismLoginBrowser(c);
+        if (!sid) { mobilismError = 'Login page not recognised'; return null; }
         const res = await get(`${MOBILISM_BASE}/ucp.php?mode=login&sid=${sid}`, 15000,
             { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookie },
             { method: 'POST', redirect: 'manual', body: new URLSearchParams({ username: c.username, password: c.password, login: 'Login', redirect: 'index.php', sid, autologin: 'on' }).toString() });
@@ -1619,8 +1615,11 @@ async function searchMobilism(query, mode) {
     const run = async s => {
         const qs = new URLSearchParams({ keywords: query, terms: 'all', sr: 'topics', sf: 'titleonly' });
         forums.forEach(f => qs.append('fid[]', String(f)));
+        if (s.browser) { const b = await mobilismBrowser(`/search.php?${qs}`); if (!b) throw new Error('walled'); return b.text; }
         const res = await get(`${MOBILISM_BASE}/search.php?${qs}`, 20000, { Cookie: s.cookie });
-        return res.text();
+        const text = await res.text();
+        if (isCfCheck(text)) { mobilismSession = null; throw new Error('walled'); } // the check came on mid-session
+        return text;
     };
     try {
         let s = mobilismSession && Date.now() - mobilismSession.at < MOBILISM_SESSION_MS ? mobilismSession : await mobilismLogin();
@@ -1656,7 +1655,7 @@ export const setSearchGate = fn => { searchBlocked = fn; };
 // Sources whose real file link is found later through /resolve.
 // How each source did in its most recent search: ok, unavailable, error or timeout. Shown in Settings.
 export const sourceHealth = {};
-export const RESOLVABLE = new Set(['Library Genesis', "Anna's Archive", 'RoyalLib', 'Internet Archive', 'AudiobookBay', 'AudiobooksBee']);
+export const RESOLVABLE = new Set(['Library Genesis', 'WeLib', 'RoyalLib', 'Internet Archive', 'AudiobookBay', 'AudiobooksBee']);
 let idSeq = 0;
 export const registerResult = (r, mode) => {
     // Links from a library's page or API become the page's links and the server's downloads: web addresses only.
@@ -1763,7 +1762,7 @@ export async function resolveOne(id) {
             const mode = r._mode || 'ebooks';
             switch (r.source) {
                 case 'Library Genesis': if (r.md5) await resolveLibgenLinks([r], 1); break;
-                case "Anna's Archive": // most Anna's files are also on LibGen, which has instant links
+                case 'WeLib': // WeLib's md5 ids are LibGen's, and LibGen has instant links
                     if (r.md5) { const t = { md5: r.md5 }; await resolveLibgenLinks([t], 1); if (t.directUrl) { r.directUrl = t.directUrl; r.directFrom = 'LibGen'; } }
                     break;
                 case 'RoyalLib': await resolveRoyalLibLinks([r], 1); break;
@@ -1951,8 +1950,7 @@ export default {
                 if (results.length > 0) await resolveRoyalLibLinks(results);
                 return okR(env, 'royallib', results);
             }
-            // Anna's `ext` filter has no audio values, so an audiobook search would only return ebooks.
-            // Skip Anna's in audiobook mode.
+            // WeLib only has ebooks: skip it in audiobook mode.
             if (path === '/search/annas') {
                 if (mode === 'audiobooks') return okR(env, 'annas', []);
                 return okR(env, 'annas', await searchAnnas(query, mode));
