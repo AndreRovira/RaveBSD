@@ -68,6 +68,9 @@ async function launchBoth(pw, args, sandbox) {
     // Playwright turns Chromium's sandbox off unless asked (chromiumSandbox).
     const opts = { headless: true, channel: 'chromium', chromiumSandbox: sandbox, args, ignoreDefaultArgs: ['--enable-automation'] };
     if (!chromeUa) { const b = await pw.chromium.launch(opts); chromeUa = uaFor(b.version()); await b.close(); }
+    // A browser that died with its container leaves its lock behind, naming the old container, and Chromium then
+    // refuses the profile for good. Only this server opens the profile, one browser at a time, so the lock is stale.
+    for (const f of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) fs.rmSync(path.join(profileDir, f), { force: true });
     return pw.chromium.launchPersistentContext(profileDir, { ...opts, userAgent: chromeUa });
 }
 async function headlessContext() {
