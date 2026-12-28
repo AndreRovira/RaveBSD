@@ -653,7 +653,7 @@ export const annasPageState = html => isWelibCheck(html) ? 'captcha' : hasResult
 export async function annasRecheck() {
     const html = await browserGet(annasVerifyUrl(), { timeoutMs: 15000, isReady: hasResults });
     annasNeedsVerify = !html;
-    if (html) annasBlockedUntil = 0;
+    if (html) { annasBlockedUntil = 0; delete sourceHealth.annas; } // the last search's "unavailable" is out of date now
     return !!html;
 }
 
@@ -1328,7 +1328,9 @@ let zlibError = '';
 // person passes it once in the server's browser (Settings, verification view); RaveBSD never solves it itself.
 const isDiamWall = t => /DiamWall/.test(t);
 let zlibWall = ''; // the domain whose check is waiting for a person
-export const zlibStatus = () => ({ error: zlibError, needsVerify: !!zlibWall });
+// The wall's message comes from zlibWall itself, so it can never outlive the wall (and its Verify button).
+const ZLIB_WALLED = 'Z-Library wants proof you are a person';
+export const zlibStatus = () => ({ error: zlibWall ? ZLIB_WALLED : zlibError, needsVerify: !!zlibWall });
 // The domain whose wall was seen, else the first that answers at all (some never do).
 export async function zlibVerifyUrl() {
     // The wall answers with a 307 to itself, so redirects are not followed (fetch would loop).
@@ -1340,10 +1342,10 @@ export async function zlibRecheck() {
     const t0 = Date.now();
     const html = await browserGet(await zlibVerifyUrl(), { timeoutMs: 15000, isReady: t => t.includes('<z-bookcard') || (isDiamWall(t) && Date.now() - t0 > 8000) });
     const solved = !!html && !isDiamWall(html);
-    if (solved) { zlibWall = ''; zlibSession = null; }
+    if (solved) { zlibWall = ''; zlibSession = null; delete sourceHealth.zlibrary; }
     return solved;
 }
-const wallError = d => { zlibWall = d; zlibError = 'Z-Library wants proof you are a person'; return Object.assign(new Error(zlibError), { wall: true }); };
+const wallError = d => { zlibWall = d; zlibError = ''; return Object.assign(new Error(ZLIB_WALLED), { wall: true }); };
 const zlibConfigured = () => !!(creds.zlib && creds.zlib.email && creds.zlib.password);
 
 async function zlibCall(domain, path, form, cookie, method = 'POST') {
@@ -1456,7 +1458,7 @@ async function searchZlibrary(query, mode) {
 export async function zlibFileLink(id, hash) {
     if (!/^\d+$/.test(id) || !/^[a-z0-9]+$/i.test(hash) || !zlibConfigured()) throw new Error('Z-Library is not set up');
     const s = await zlibEnsureSession();
-    if (!s) throw new Error('Z-Library login failed: ' + zlibError);
+    if (!s) throw new Error('Z-Library login failed: ' + zlibStatus().error);
     const j = await zlibCall(s.domain, `/eapi/book/${id}/${hash}/file`, null, s.cookie, 'GET');
     const link = j && j.file && j.file.downloadLink;
     if (!isHttpUrl(link)) throw new Error((j && j.error) ? String(j.error).slice(0, 160) : 'No download link (daily limit reached?)');
